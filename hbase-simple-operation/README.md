@@ -17,7 +17,8 @@ Source https://hbase.apache.org/book.html
    $ mvn -pl hbase-simple-operation -am package
    $ mvn -pl hbase-simple-operation exec:java -Dexec.mainClass=com.dch.tutorial.hbase.HBaseClientOperations
    ```
-   When HBase can't be reached, the example says so and exits with code 1.
+   When HBase can't be reached, the example logs the connection errors (the log level is `DEBUG`, as before), then prints
+   `HBase can't be reached: ...` and exits with code 1. It gives up after about 12 seconds.
 
 ## Check
 `./check` builds and tests every module on Java 21 in a Docker container. The tests run the whole example

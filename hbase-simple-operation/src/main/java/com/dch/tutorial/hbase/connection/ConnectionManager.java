@@ -16,16 +16,26 @@ import java.io.IOException;
 public class ConnectionManager {
 
     /**
+     * Build the client configuration. HBase retries 15 times by default, which takes minutes when it isn't
+     * running, so the retries and the ZooKeeper recovery are limited here.
+     *
+     * @return The configuration.
+     */
+    public static Configuration createConfiguration() {
+        Configuration config = HBaseConfiguration.create();
+        config.setInt("hbase.client.retries.number", 3);
+        config.setInt("zookeeper.recovery.retry", 1);
+        return config;
+    }
+
+    /**
      * Open a connection and check that HBase answers. The caller closes the connection.
      *
      * @return An open connection.
      * @throws IOException When HBase can't be reached.
      */
     public static Connection getConnection() throws IOException {
-        Configuration config = HBaseConfiguration.create();
-        config.setIfUnset("hbase.client.retries.number", "3");
-        config.setIfUnset("zookeeper.recovery.retry", "1");
-        return getConnection(config);
+        return getConnection(createConfiguration());
     }
 
     /**
