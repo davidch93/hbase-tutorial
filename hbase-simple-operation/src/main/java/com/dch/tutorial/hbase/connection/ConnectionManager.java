@@ -1,11 +1,10 @@
 package com.dch.tutorial.hbase.connection;
 
-import com.google.protobuf.ServiceException;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hbase.HBaseConfiguration;
+import org.apache.hadoop.hbase.client.Admin;
 import org.apache.hadoop.hbase.client.Connection;
 import org.apache.hadoop.hbase.client.ConnectionFactory;
-import org.apache.hadoop.hbase.client.HBaseAdmin;
 
 import java.io.IOException;
 
@@ -16,18 +15,34 @@ import java.io.IOException;
  */
 public class ConnectionManager {
 
-    private static Connection connection;
+    /**
+     * Open a connection and check that HBase answers. The caller closes the connection.
+     *
+     * @return An open connection.
+     * @throws IOException When HBase can't be reached.
+     */
+    public static Connection getConnection() throws IOException {
+        Configuration config = HBaseConfiguration.create();
+        config.setIfUnset("hbase.client.retries.number", "3");
+        config.setIfUnset("zookeeper.recovery.retry", "1");
+        return getConnection(config);
+    }
 
-    public static Connection getConnection() {
-        try {
-            if (connection == null || connection.isClosed()) {
-                Configuration config = HBaseConfiguration.create();
-                HBaseAdmin.checkHBaseAvailable(config);
-                connection = ConnectionFactory.createConnection(config);
-            }
-        } catch (IOException | ServiceException e) {
-            System.out.println("HBase is not running." + e.getMessage());
+    /**
+     * Open a connection with the given configuration and check that HBase answers.
+     *
+     * @param config The configuration.
+     * @return An open connection.
+     * @throws IOException When HBase can't be reached.
+     */
+    public static Connection getConnection(Configuration config) throws IOException {
+        Connection connection = ConnectionFactory.createConnection(config);
+        try (Admin admin = connection.getAdmin()) {
+            admin.getClusterMetrics();
+            return connection;
+        } catch (IOException | RuntimeException e) {
+            connection.close();
+            throw e;
         }
-        return connection;
     }
 }
