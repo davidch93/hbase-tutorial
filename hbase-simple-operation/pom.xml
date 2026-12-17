@@ -15,7 +15,7 @@
     <name>HBase Simple Operation CRUD Tutorial</name>
 
     <properties>
-        <hbase.version>2.6.1</hbase.version>
+        <hbase.version>2.6.1-hadoop3</hbase.version>
         <junit.version>5.11.4</junit.version>
     </properties>
 

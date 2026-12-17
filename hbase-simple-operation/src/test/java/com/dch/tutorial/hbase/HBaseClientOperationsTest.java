@@ -63,13 +63,18 @@ class HBaseClientOperationsTest {
     }
 
     @Test
-    void failsFastWhenHBaseIsNotRunning() {
-        org.apache.hadoop.conf.Configuration config = org.apache.hadoop.hbase.HBaseConfiguration.create();
+    void failsWithinBoundedTimeWhenHBaseIsNotRunning() {
+        org.apache.hadoop.conf.Configuration config = com.dch.tutorial.hbase.connection.ConnectionManager
+                .createConfiguration();
+        assertTrue(config.getInt("hbase.client.retries.number", 15) <= 3);
+        // Point at a port nothing listens on, keeping every other setting as the example builds it.
         config.set("hbase.zookeeper.quorum", "localhost");
         config.setInt("hbase.zookeeper.property.clientPort", 1);
-        config.setInt("hbase.client.retries.number", 1);
-        config.setInt("zookeeper.recovery.retry", 0);
+
+        long start = System.nanoTime();
         org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class,
                 () -> com.dch.tutorial.hbase.connection.ConnectionManager.getConnection(config));
+        long seconds = java.util.concurrent.TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - start);
+        assertTrue(seconds < 60, "took " + seconds + " s");
     }
 }
