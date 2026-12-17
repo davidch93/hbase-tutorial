@@ -7,13 +7,12 @@
     <version>1.0.0</version>
     <packaging>pom</packaging>
     <name>HBase Tutorial</name>
-    <description>Tutorial project for HBase with Java 8.</description>
+    <description>Tutorial project for HBase with Java 21.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-        <maven.compiler.source>1.8</maven.compiler.source>
-        <maven.compiler.target>1.8</maven.compiler.target>
+        <maven.compiler.release>21</maven.compiler.release>
     </properties>
 
     <modules>

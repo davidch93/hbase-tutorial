@@ -1,11 +1,9 @@
 package com.dch.tutorial.hbase;
 
 import com.dch.tutorial.hbase.connection.ConnectionManager;
-import org.apache.hadoop.hbase.HColumnDescriptor;
-import org.apache.hadoop.hbase.HTableDescriptor;
+import org.apache.hadoop.hbase.CompareOperator;
 import org.apache.hadoop.hbase.TableName;
 import org.apache.hadoop.hbase.client.*;
-import org.apache.hadoop.hbase.filter.CompareFilter.CompareOp;
 import org.apache.hadoop.hbase.filter.RegexStringComparator;
 import org.apache.hadoop.hbase.filter.SingleColumnValueFilter;
 import org.apache.hadoop.hbase.util.Bytes;
@@ -22,26 +20,36 @@ public class HBaseClientOperations {
     private static final String TABLE_NAME = "user";
 
     public static void main(String... args) {
-        try {
-            HBaseClientOperations clientOperations = new HBaseClientOperations();
-            Connection connection = ConnectionManager.getConnection();
+        try (Connection connection = ConnectionManager.getConnection()) {
+            new HBaseClientOperations().run(connection);
+        } catch (IOException e) {
+            System.err.println("HBase can't be reached: " + e.getMessage());
+            System.exit(1);
+        }
+    }
 
-            TableName tableName = TableName.valueOf(TABLE_NAME);
-            if (!connection.getAdmin().tableExists(tableName)) {
-                clientOperations.createTable(connection.getAdmin());
-                clientOperations.put(connection.getTable(tableName));
+    /**
+     * Run every step of the example. Admin and tables are closed, also when a step fails.
+     *
+     * @param connection An open HBase connection. The caller closes it.
+     * @throws IOException Error occurred in one of the steps.
+     */
+    public void run(Connection connection) throws IOException {
+        TableName tableName = TableName.valueOf(TABLE_NAME);
+        try (Admin admin = connection.getAdmin()) {
+            if (!admin.tableExists(tableName)) {
+                createTable(admin);
+                try (Table table = connection.getTable(tableName)) {
+                    put(table);
+                }
             }
 
-            Table table = connection.getTable(tableName);
-            clientOperations.get(table, Bytes.toBytes("1"), Bytes.toBytes("name"), Bytes.toBytes("first"));
-            clientOperations.scan(table, Bytes.toBytes("name"), Bytes.toBytes("last"));
-            clientOperations.filters(table, Bytes.toBytes("contactInfo"), Bytes.toBytes("email"),
-                    "dwayne@fabrikam.com");
-            clientOperations.deleteTable(connection.getAdmin(), tableName);
-
-            connection.close();
-        } catch (IOException e) {
-            e.printStackTrace();
+            try (Table table = connection.getTable(tableName)) {
+                get(table, Bytes.toBytes("1"), Bytes.toBytes("name"), Bytes.toBytes("first"));
+                scan(table, Bytes.toBytes("name"), Bytes.toBytes("last"));
+                filters(table, Bytes.toBytes("contactInfo"), Bytes.toBytes("email"), "dwayne@fabrikam.com");
+            }
+            deleteTable(admin, tableName);
         }
     }
 
@@ -52,9 +60,10 @@ public class HBaseClientOperations {
      * @throws IOException Error occurred when create the table.
      */
     private void createTable(Admin admin) throws IOException {
-        HTableDescriptor tableDescriptor = new HTableDescriptor(TableName.valueOf(TABLE_NAME));
-        tableDescriptor.addFamily(new HColumnDescriptor("name"));
-        tableDescriptor.addFamily(new HColumnDescriptor("contactInfo"));
+        TableDescriptor tableDescriptor = TableDescriptorBuilder.newBuilder(TableName.valueOf(TABLE_NAME))
+                .setColumnFamily(ColumnFamilyDescriptorBuilder.of("name"))
+                .setColumnFamily(ColumnFamilyDescriptorBuilder.of("contactInfo"))
+                .build();
         admin.createTable(tableDescriptor);
     }
 
@@ -76,9 +85,9 @@ public class HBaseClientOperations {
 
         for (String[] user : users) {
             Put put = new Put(Bytes.toBytes(user[0]));
-            put.addImmutable(Bytes.toBytes("name"), Bytes.toBytes("first"), Bytes.toBytes(user[1]));
-            put.addImmutable(Bytes.toBytes("name"), Bytes.toBytes("last"), Bytes.toBytes(user[2]));
-            put.addImmutable(Bytes.toBytes("contactInfo"), Bytes.toBytes("email"), Bytes.toBytes(user[3]));
+            put.addColumn(Bytes.toBytes("name"), Bytes.toBytes("first"), Bytes.toBytes(user[1]));
+            put.addColumn(Bytes.toBytes("name"), Bytes.toBytes("last"), Bytes.toBytes(user[2]));
+            put.addColumn(Bytes.toBytes("contactInfo"), Bytes.toBytes("email"), Bytes.toBytes(user[3]));
             table.put(put);
         }
     }
@@ -138,7 +147,7 @@ public class HBaseClientOperations {
                 + ":" + Bytes.toString(qualifier) + " is equal with " + value + "~ ***");
 
         RegexStringComparator filterValue = new RegexStringComparator(value);
-        SingleColumnValueFilter filter = new SingleColumnValueFilter(family, qualifier, CompareOp.EQUAL, filterValue);
+        SingleColumnValueFilter filter = new SingleColumnValueFilter(family, qualifier, CompareOperator.EQUAL, filterValue);
 
         Scan scan = new Scan();
         scan.setFilter(filter);

@@ -1,0 +1,75 @@
+package com.dch.tutorial.hbase;
+
+import org.apache.hadoop.hbase.HBaseTestingUtility;
+import org.apache.hadoop.hbase.TableName;
+import org.apache.hadoop.hbase.client.Admin;
+import org.apache.hadoop.hbase.client.Connection;
+import org.apache.hadoop.hbase.client.ConnectionFactory;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Runs the whole example against an in-process HBase mini cluster.
+ */
+class HBaseClientOperationsTest {
+
+    private static final HBaseTestingUtility UTIL = new HBaseTestingUtility();
+    private static final TableName USER = TableName.valueOf("user");
+
+    @BeforeAll
+    static void start() throws Exception {
+        UTIL.startMiniCluster();
+    }
+
+    @AfterAll
+    static void stop() throws Exception {
+        UTIL.shutdownMiniCluster();
+    }
+
+    @Test
+    void runsEveryStepAndDropsTheTable() throws Exception {
+        PrintStream original = System.out;
+        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        try (Connection connection = ConnectionFactory.createConnection(UTIL.getConfiguration())) {
+            System.setOut(new PrintStream(captured, true, StandardCharsets.UTF_8));
+            new HBaseClientOperations().run(connection);
+        } finally {
+            System.setOut(original);
+        }
+        String out = captured.toString(StandardCharsets.UTF_8);
+
+        assertTrue(out.contains("*** GET ~fetching row 1 in name:first~ ***"), out);
+        assertTrue(out.contains("Fetched value: Marcel"), out);
+        assertTrue(out.contains("*** SCAN ~fetching all data in name:last~ ***"), out);
+        for (String last : new String[]{"Haddad", "Holtz", "McKeeleen", "Schroeder", "Burton", "Ingram"}) {
+            assertTrue(out.contains("Found row: " + last), out);
+        }
+        assertTrue(out.contains("contactInfo:email is equal with dwayne@fabrikam.com"), out);
+        assertEquals(1, out.split("matched row: ", -1).length - 1, out);
+        assertTrue(out.contains("dwayne@fabrikam.com"), out);
+
+        try (Admin admin = UTIL.getConnection().getAdmin()) {
+            assertFalse(admin.tableExists(USER));
+        }
+    }
+
+    @Test
+    void failsFastWhenHBaseIsNotRunning() {
+        org.apache.hadoop.conf.Configuration config = org.apache.hadoop.hbase.HBaseConfiguration.create();
+        config.set("hbase.zookeeper.quorum", "localhost");
+        config.setInt("hbase.zookeeper.property.clientPort", 1);
+        config.setInt("hbase.client.retries.number", 1);
+        config.setInt("zookeeper.recovery.retry", 0);
+        org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class,
+                () -> com.dch.tutorial.hbase.connection.ConnectionManager.getConnection(config));
+    }
+}
