@@ -37,19 +37,27 @@ public class HBaseClientOperations {
     public void run(Connection connection) throws IOException {
         TableName tableName = TableName.valueOf(TABLE_NAME);
         try (Admin admin = connection.getAdmin()) {
-            if (!admin.tableExists(tableName)) {
-                createTable(admin);
+            // Only a table created by this run is deleted at the end; an existing one is left alone.
+            boolean created = false;
+            try {
+                if (!admin.tableExists(tableName)) {
+                    createTable(admin);
+                    created = true;
+                    try (Table table = connection.getTable(tableName)) {
+                        put(table);
+                    }
+                }
+
                 try (Table table = connection.getTable(tableName)) {
-                    put(table);
+                    get(table, Bytes.toBytes("1"), Bytes.toBytes("name"), Bytes.toBytes("first"));
+                    scan(table, Bytes.toBytes("name"), Bytes.toBytes("last"));
+                    filters(table, Bytes.toBytes("contactInfo"), Bytes.toBytes("email"), "dwayne@fabrikam.com");
+                }
+            } finally {
+                if (created) {
+                    deleteTable(admin, tableName);
                 }
             }
-
-            try (Table table = connection.getTable(tableName)) {
-                get(table, Bytes.toBytes("1"), Bytes.toBytes("name"), Bytes.toBytes("first"));
-                scan(table, Bytes.toBytes("name"), Bytes.toBytes("last"));
-                filters(table, Bytes.toBytes("contactInfo"), Bytes.toBytes("email"), "dwayne@fabrikam.com");
-            }
-            deleteTable(admin, tableName);
         }
     }
 
