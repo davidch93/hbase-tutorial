@@ -63,6 +63,35 @@ class HBaseClientOperationsTest {
     }
 
     @Test
+    void keepsAnExistingUserTable() throws Exception {
+        byte[] family = org.apache.hadoop.hbase.util.Bytes.toBytes("name");
+        byte[] row = org.apache.hadoop.hbase.util.Bytes.toBytes("keep");
+        try (Connection connection = ConnectionFactory.createConnection(UTIL.getConfiguration());
+             Admin admin = connection.getAdmin()) {
+            UTIL.createTable(USER, new byte[][]{family, org.apache.hadoop.hbase.util.Bytes.toBytes("contactInfo")});
+            try (org.apache.hadoop.hbase.client.Table table = connection.getTable(USER)) {
+                table.put(new org.apache.hadoop.hbase.client.Put(row)
+                        .addColumn(family, org.apache.hadoop.hbase.util.Bytes.toBytes("first"), row));
+            }
+
+            PrintStream original = System.out;
+            try {
+                System.setOut(new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
+                new HBaseClientOperations().run(connection);
+            } finally {
+                System.setOut(original);
+            }
+
+            assertTrue(admin.tableExists(USER));
+            try (org.apache.hadoop.hbase.client.Table table = connection.getTable(USER)) {
+                assertTrue(table.exists(new org.apache.hadoop.hbase.client.Get(row)));
+            }
+            admin.disableTable(USER);
+            admin.deleteTable(USER);
+        }
+    }
+
+    @Test
     void failsWithinBoundedTimeWhenHBaseIsNotRunning() {
         org.apache.hadoop.conf.Configuration config = com.dch.tutorial.hbase.connection.ConnectionManager
                 .createConfiguration();
