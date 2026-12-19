@@ -4,7 +4,7 @@ import com.dch.tutorial.hbase.connection.ConnectionManager;
 import org.apache.hadoop.hbase.CompareOperator;
 import org.apache.hadoop.hbase.TableName;
 import org.apache.hadoop.hbase.client.*;
-import org.apache.hadoop.hbase.filter.RegexStringComparator;
+import org.apache.hadoop.hbase.filter.BinaryComparator;
 import org.apache.hadoop.hbase.filter.SingleColumnValueFilter;
 import org.apache.hadoop.hbase.util.Bytes;
 
@@ -154,8 +154,11 @@ public class HBaseClientOperations {
         System.out.println("\n*** FILTERS ~scanning with filters to fetch a row of which " + Bytes.toString(family)
                 + ":" + Bytes.toString(qualifier) + " is equal with " + value + "~ ***");
 
-        RegexStringComparator filterValue = new RegexStringComparator(value);
+        // BinaryComparator matches the whole value; a regex would also match "dwayne@fabrikamXcom".
+        BinaryComparator filterValue = new BinaryComparator(Bytes.toBytes(value));
         SingleColumnValueFilter filter = new SingleColumnValueFilter(family, qualifier, CompareOperator.EQUAL, filterValue);
+        // Skip rows that have no such column; by default they would pass the filter.
+        filter.setFilterIfMissing(true);
 
         Scan scan = new Scan();
         scan.setFilter(filter);

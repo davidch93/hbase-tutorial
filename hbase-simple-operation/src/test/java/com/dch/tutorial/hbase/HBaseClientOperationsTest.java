@@ -92,6 +92,48 @@ class HBaseClientOperationsTest {
     }
 
     @Test
+    void filterShowsOnlyRowsWithTheExactEmail() throws Exception {
+        byte[] contact = org.apache.hadoop.hbase.util.Bytes.toBytes("contactInfo");
+        byte[] email = org.apache.hadoop.hbase.util.Bytes.toBytes("email");
+        String[][] rows = {{"a", "dwayne@fabrikam.com"}, {"b", "dwayne@fabrikamXcom"},
+                {"c", "not-dwayne@fabrikam.com.au"}, {"d", null}};
+        String out;
+        try (Connection connection = ConnectionFactory.createConnection(UTIL.getConfiguration());
+             Admin admin = connection.getAdmin()) {
+            UTIL.createTable(USER, new byte[][]{org.apache.hadoop.hbase.util.Bytes.toBytes("name"), contact});
+            try (org.apache.hadoop.hbase.client.Table table = connection.getTable(USER)) {
+                for (String[] r : rows) {
+                    byte[] key = org.apache.hadoop.hbase.util.Bytes.toBytes(r[0]);
+                    org.apache.hadoop.hbase.client.Put put = new org.apache.hadoop.hbase.client.Put(key);
+                    if (r[1] == null) {
+                        put.addColumn(org.apache.hadoop.hbase.util.Bytes.toBytes("name"),
+                                org.apache.hadoop.hbase.util.Bytes.toBytes("first"), key);
+                    } else {
+                        put.addColumn(contact, email, org.apache.hadoop.hbase.util.Bytes.toBytes(r[1]));
+                    }
+                    table.put(put);
+                }
+            }
+            PrintStream original = System.out;
+            ByteArrayOutputStream captured = new ByteArrayOutputStream();
+            try {
+                System.setOut(new PrintStream(captured, true, StandardCharsets.UTF_8));
+                new HBaseClientOperations().run(connection);
+            } finally {
+                System.setOut(original);
+            }
+            out = captured.toString(StandardCharsets.UTF_8);
+            admin.disableTable(USER);
+            admin.deleteTable(USER);
+        }
+        String matched = out.substring(out.indexOf("*** FILTERS"));
+        assertEquals(1, matched.split("matched row: ", -1).length - 1, out);
+        assertTrue(matched.contains("keyvalues={a/"), out);
+        assertFalse(matched.contains("fabrikamXcom"), out);
+        assertFalse(matched.contains("fabrikam.com.au"), out);
+    }
+
+    @Test
     void failsWithinBoundedTimeWhenHBaseIsNotRunning() {
         org.apache.hadoop.conf.Configuration config = com.dch.tutorial.hbase.connection.ConnectionManager
                 .createConfiguration();
